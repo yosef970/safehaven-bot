@@ -109,7 +109,7 @@ async function chatWithAI(userId, userMessage) {
   try {
     if (!db.aiSessions.has(userId)) {
       const model = genAI.getGenerativeModel({
-        model: 'gemini-1.5-flash',
+        model: 'gemini-2.0-flash',
         systemInstruction: AI_SYSTEM,
       });
       const session = model.startChat({
@@ -134,7 +134,7 @@ async function chatWithAI(userId, userMessage) {
 async function runPrompt(guild, prompt, channel) {
   const statusMsg = await channel.send({ embeds: [makeEmbed('🤖 جاري التحليل...', `**طلبك:** ${prompt}`, 0x5865F2)] });
 
-  const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
+  const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
 
   const currentRoles = guild.roles.cache.map(r => `"${r.name}"`).join(', ');
   const currentChannels = guild.channels.cache.filter(c => c.type === ChannelType.GuildText).map(c => `"${c.name}"`).join(', ');
@@ -167,14 +167,17 @@ async function runPrompt(guild, prompt, channel) {
   let actions = [], summary = 'تنفيذ الطلب';
   try {
     const res = await model.generateContent(parsePrompt);
-    let text = res.response.text().trim()
-      .replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
-    const parsed = JSON.parse(text);
+    let text = res.response.text().trim();
+    console.log('AI raw:', text.slice(0, 200));
+    const jsonMatch = text.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) throw new Error('No JSON in response');
+    const parsed = JSON.parse(jsonMatch[0]);
     actions = parsed.actions || [];
     summary = parsed.summary || summary;
+    console.log('Actions:', actions.length);
   } catch (e) {
     console.error('Parse error:', e.message);
-    await statusMsg.edit({ embeds: [makeEmbed('❌ خطأ في التحليل', 'ما قدرت أفهم الطلب. حاول تكون أوضح!\n\nأمثلة:\n`!do عدّل لون رتبة Member لوردي`\n`!do أنشئ رتبة VIP باللون الذهبي`', 0xFF4444)] });
+    await statusMsg.edit({ embeds: [makeEmbed('❌ خطأ', `تأكد من GEMINI_API_KEY في Railway\n\nأمثلة:\n\`!do عدل لون رتبة Member لوردي\`\n\`!do انشئ رتبة VIP ذهبية\``, 0xFF4444)] });
     return;
   }
 
